@@ -5,7 +5,8 @@
 #include <stdint.h>
 #include <math.h>
 #include <complex.h>
-/* Native ABI v1.  Output is a caller-owned row-major complex128[3][3]. */
+#include "dawsn_api.h"
+/* ABI v1.  Output is a caller-owned row-major complex128[3][3]. */
 #define Q0 1.60217662e-19
 #define DA 1.66053906660e-27
 #define ME 9.1093837100818e-31
@@ -62,6 +63,10 @@ static double complex zfunc(double complex x) {
     }
     return creal(value) + I * sqrt(M_PI) * exp(-creal(x) * creal(x));
 }
+/* Real-argument evaluator; retain zfunc above as the original approximation. */
+static double complex zfunc_dawsn(double x) {
+    return -2.0 * dawsn(x) + I * sqrt(M_PI) * exp(-x*x);
+}
 static double om(double f) {
     return 2.*M_PI*f;
 }
@@ -85,7 +90,7 @@ static double vti(double t,double a) {
 }
 static void chi_el(double np,double nz,double ne,double te,double b,double f,int h,double complex *q) {
     double wc=wce(b,f),lam=np*np*vte(te)*vte(te)/(2*wc*wc), im=ive(h,lam)-(ive(h-1,lam)+ive(h+1,lam))/2., nin=(ive(h-1,lam)-ive(h+1,lam))/2., vt=vte(te), ze=(1.-h*wc)/(nz*vt);
-    double complex zz=zfunc(ze);
+    double complex zz=zfunc_dawsn(ze);
     if(nz<0)zz=creal(zz)-I*cimag(zz);
     double complex A=zz/(om(f)*nz*vt)*wpesq(ne,f)*om(f),B=CLIGHT/(om(f)*nz)*(1.+ze*zz)*wpesq(ne,f)*om(f);
     q[0]=h*nin*A;
@@ -97,7 +102,7 @@ static void chi_el(double np,double nz,double ne,double te,double b,double f,int
 }
 static void chi_i(double np,double nz,double ni,double a,double zc,double ti,double b,double f,int h,double complex *q) {
     double wc=wci(b,f,a,zc),vt=vti(ti,a),lam=np*np*vt*vt/(2*wc*wc),im=ive(h,lam)-(ive(h-1,lam)+ive(h+1,lam))/2.,nin=(ive(h-1,lam)-ive(h+1,lam))/2.,ze=(1.-h*wc)/(nz*vt);
-    double complex z=zfunc(ze);
+    double complex z=zfunc_dawsn(ze);
     if(nz<0)z=creal(z)-I*cimag(z);
     double complex A=z/(om(f)*nz*vt)*wpisq(ni,a,zc,f)*om(f),B=CLIGHT/(om(f)*nz)*(1.+ze*z)*wpisq(ni,a,zc,f)*om(f);
     q[0]=h*nin*A;
@@ -234,6 +239,12 @@ static PyObject *ive_py(PyObject *self, PyObject *args) {
     }
     return PyFloat_FromDouble(ive(order, x));
 }
+static PyObject *zfunc_dawsn_py(PyObject *self, PyObject *arg) {
+    double x = PyFloat_AsDouble(arg);
+    if (PyErr_Occurred()) return NULL;
+    double complex value = zfunc_dawsn(x);
+    return PyComplex_FromDoubles(creal(value), cimag(value));
+}
 /* Rodrigues rotation, matching the two-stage Numba coordinate convention. */
 static double dot3(const double *a, const double *b) {
     return a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
@@ -306,6 +317,8 @@ static PyObject *rotation_address(PyObject *s, PyObject *a) {
 }
 
 static PyMethodDef methods[]= {
+    {"_zfunc_dawsn", zfunc_dawsn_py, METH_O,
+     "Evaluate the real-argument plasma dispersion function using Dawson's integral."},
     {"_hot_rotate_address", rotation_address, METH_NOARGS, "Return hot rotation address."},
     {
         "epsilonr_pl_hot_std",hot_py,METH_VARARGS,"Evaluate hot dielectric tensor."
@@ -332,5 +345,6 @@ static struct PyModuleDef module= {
 ;
 PyMODINIT_FUNC PyInit__rf_dispersion_lkplasma_ext(void) {
     import_array();
+    if (import_petram__ext__rfp__dawsn() < 0) return NULL;
     return PyModule_Create(&module);
 }

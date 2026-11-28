@@ -52,7 +52,7 @@ from petram.phys.phys_const import q0_cgs
 from petram.phys.phys_const import (mass_electron, mass_proton)
 from petram.phys.phys_const import c_cgs as clight
 from numpy import pi, sqrt
-from petram.phys.common.numba_zfunc import zfunc
+from petram.phys.common.numba_zfunc_dawsn import zfunc
 from petram.phys.common.rf_dispersion_lkplasma_helper import (
     eval_kpe_em1d, eval_kpe_em2d, eval_kpe_em2da, eval_kpe_std,
     eval_npara_nperp,

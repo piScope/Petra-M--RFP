@@ -19,10 +19,11 @@ classifiers = [
 dependencies = [
     "petram_rf >= 26.1.0",
     "numba>=0.59",
+    "scipy",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7", "scipy"]
+test = ["pytest>=7"]
 
 [project.urls]
 "Homepage" = "https://github.com/piScope/Petra-M--RFP"
@@ -33,6 +34,8 @@ requires = [
         "setuptools>=80.0.1",
         "pip>=25.1.0", 
         "numpy>=1.24",
+        "Cython>=3.0",
+        "scipy",
 ]
 
 [tool.setuptools]
