@@ -6,7 +6,7 @@ from scipy.optimize import brentq
 from scipy.integrate import solve_ivp
 
 from bg_plasma import BackgroundPlasma
-from dispersion import dispersion, dispersion_residual, ray_rates
+from dispersion import DIELECTRIC_MODELS, dispersion, dispersion_residual, ray_rates
 
 class Ray(ABC):
     def __init__(self, storage: int = 1000):
@@ -19,6 +19,7 @@ class Ray(ABC):
         self.index = -1
 
         self.bg_evaluators = None
+        self._dielectric_model = "hot"
 
     def _check_inits(self,x, omega: float, bg: BackgroundPlasma, 
                      conds: dict, power: float=1.0):
@@ -49,9 +50,14 @@ class Ray(ABC):
         return position, fixed, bounds, valid, direction
             
     def initialize_ray(self, x, omega: float, bg: BackgroundPlasma, 
-                       conds: dict, power: float=1.0):
+                       conds: dict, power: float=1.0, *,
+                       dielectric_model: Literal["hot", "hot_xx_yy", "hot_xx_yy_xz"]="hot"):
         """
         Initialize x and k from the local dispersion relation.
+
+        dielectric_model selects "hot", "hot_xx_yy", or "hot_xx_yy_xz" for
+        initialization, propagation, absorption, and validity checks until
+        reinitialization.
 
         conds = {"yz": (value1, value2),
                  "bounds": (kx_min, kx_max),
@@ -67,6 +73,8 @@ class Ray(ABC):
         Return False if no candidate passes. Multiple passing roots raise
         ValueError. Failed initialization leaves the ray unchanged.
         """
+        if dielectric_model not in DIELECTRIC_MODELS:
+            raise ValueError('dielectric_model must be "hot", "hot_xx_yy", or "hot_xx_yy_xz"')
         position, fixed, bounds, valid, direction = self._check_inits(x, omega, bg, conds, power)
         
         plasma, gradients = bg.get_parameters(position)
@@ -85,7 +93,7 @@ class Ray(ABC):
             # The current dielectric excludes exactly parallel/perpendicular k.
             if q == 0 or np.linalg.norm(k-q*b) <= 1e-14*np.linalg.norm(k):
                 return np.nan
-            return dispersion(omega, k, plasma, gradients)[0]
+            return dispersion(omega, k, plasma, gradients, dielectric_model)[0]
 
         #samples = np.linspace(bounds[0], bounds[1], 257)
         nsample = 257
@@ -118,7 +126,7 @@ class Ray(ABC):
             if accepted and np.isclose(kx, accepted[-1][0], rtol=1e-9, atol=1e-10):
                 continue
             k = wave_vector(kx)
-            H, _, dH_dk = dispersion(omega, k, plasma, gradients)
+            H, _, dH_dk = dispersion(omega, k, plasma, gradients, dielectric_model)
             if (not np.isfinite(H) or not np.all(np.isfinite(dH_dk))
                     or dH_dk[0] == 0
                     or abs(H) > 1e-8*max(1., abs(kx))*abs(dH_dk[0])):
@@ -128,8 +136,8 @@ class Ray(ABC):
             derivatives = []
             for relative_step in (1e-5, 5e-6):
                 delta = relative_step*omega
-                plus = dispersion(omega+delta, k, plasma, gradients)[0]
-                minus = dispersion(omega-delta, k, plasma, gradients)[0]
+                plus = dispersion(omega+delta, k, plasma, gradients, dielectric_model)[0]
+                minus = dispersion(omega-delta, k, plasma, gradients, dielectric_model)[0]
                 derivative = (plus-minus)/(2*delta)
                 noise = 64*np.finfo(float).eps*(abs(plus)+abs(minus))/(2*delta)
                 if not np.isfinite(derivative) or abs(derivative) <= noise:
@@ -153,7 +161,7 @@ class Ray(ABC):
         masses = np.array(plasma['masses'], dtype=float, copy=True)
         charges = np.array(plasma['charges'], dtype=np.int32, copy=True)
         nhrms = int(plasma['nhrms'])
-        determinant, _, dH_dk = dispersion(omega, accepted[0], plasma, gradients)
+        determinant, _, dH_dk = dispersion(omega, accepted[0], plasma, gradients, dielectric_model)
         gradient_norm = np.linalg.norm(dH_dk)
         k_error = (abs(determinant)/gradient_norm
                    if np.isfinite(gradient_norm) and gradient_norm > np.finfo(float).tiny
@@ -164,12 +172,20 @@ class Ray(ABC):
         self.loc[0, 3:] = accepted[0]
         self.pow[0] = power
         self.omega = float(omega)
+        self._dielectric_model = dielectric_model
         self.bg_evaluators = evaluator
         self._masses, self._charges, self._nhrms = masses, charges, nhrms
         self._orientation = orientations[0]
         self.s[0] = 0.
         self.index = 0
         return True
+
+    @property
+    def dielectric_model(self):
+        """
+        Return the dielectric choice retained from successful initialization.
+        """
+        return self._dielectric_model
 
     @abstractmethod
     def step(self):
@@ -208,7 +224,8 @@ class RayRK45(Ray):
         plasma, gradients = self.bg_evaluators(state[:3])
         H, tangent, force, alpha = ray_rates(
             self.omega, state[3:6], plasma, gradients,
-            self._masses, self._charges, self._nhrms, self._orientation)
+            self._masses, self._charges, self._nhrms, self._orientation,
+            self._dielectric_model)
         return np.concatenate((tangent, force, np.array([alpha])))
 
     def step(self, ds, rtol=1e-6, atol=1e-9, *, k_rtol=1e-8, k_atol=1e-6,
@@ -262,7 +279,7 @@ class RayRK45(Ray):
             plasma, gradients = self.bg_evaluators(state[:3])
             determinant, k_error = dispersion_residual(
                 self.omega, state[3:], plasma, gradients,
-                self._masses, self._charges, self._nhrms)
+                self._masses, self._charges, self._nhrms, self._dielectric_model)
         except ValueError:
             return False
         if (not np.isfinite(determinant) or not np.isfinite(k_error)

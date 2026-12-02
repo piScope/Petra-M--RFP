@@ -15,6 +15,9 @@ from petram.phys.common.rf_plasma_wc_wp import wce, wci, wpesq, wpisq
 from petram.phys.phys_const import Da, c
 
 
+DIELECTRIC_MODELS = ("hot", "hot_xx_yy", "hot_xx_yy_xz")
+
+
 @njit
 def _z_combinations(z):
     """
@@ -53,7 +56,8 @@ def _scaled_bessel(h, lam):
 
 
 @njit
-def _species(npara, nperp, B, T, density, gyro, vt, wp_unit, nhrms):
+def _species(npara, nperp, B, T, density, gyro, vt, wp_unit, nhrms,
+             dielectric_model="hot"):
     """
     Return one Hermitian susceptibility and its five local derivatives.
 
@@ -122,7 +126,55 @@ def _species(npara, nperp, B, T, density, gyro, vt, wp_unit, nhrms):
         entries[5] += parallel * f * b
         derivs[:, 5] += dparallel * f * b + parallel * dF * b + parallel * f * db
 
-    return _tensor(entries), _tensor_derivatives(derivs)
+    tensor, derivatives = _tensor(entries), _tensor_derivatives(derivs)
+    if dielectric_model != "hot":
+        cold, cold_derivatives = _cold_species(B, density, gyro, wp_unit)
+        tensor = _select_mixed_dielectric(tensor, cold, dielectric_model)
+        for j in range(5):
+            derivatives[j] = _select_mixed_dielectric(derivatives[j], cold_derivatives[j], dielectric_model)
+    return tensor, derivatives
+
+
+@njit
+def _select_mixed_dielectric(hot, cold, dielectric_model):
+    """
+    Keep selected hot entries and take the remaining local entries from cold.
+    """
+    result = cold.copy()
+    result[0, 0] = hot[0, 0]
+    result[1, 1] = hot[1, 1]
+    if dielectric_model == "hot_xx_yy_xz":
+        result[0, 2] = hot[0, 2]
+        result[2, 0] = hot[2, 0]
+    return result
+
+
+@njit
+def _cold_species(B, density, gyro, wp_unit):
+    """
+    Return collisionless cold susceptibility and five local derivatives.
+
+    Use the same signed gyro and plasma-frequency normalization as LKplasma.
+    The derivative order is npara, nperp, |B|, temperature, density.
+    """
+    denominator = 1.0 - gyro**2
+    if denominator == 0.0:
+        raise ValueError('Cold-plasma cyclotron pole')
+    wp = wp_unit*density
+    S = -wp/denominator
+    D = wp*gyro/denominator
+    entries = np.array([S+0j, -1j*D, S+0j, 0j, 0j, -wp+0j])
+    derivatives = np.zeros((5, 6), dtype=np.complex128)
+    dS_dB = -2.0*wp*gyro**2/(B*denominator**2)
+    dD_dB = wp*gyro*(1.0+gyro**2)/(B*denominator**2)
+    derivatives[2, 0] = dS_dB
+    derivatives[2, 1] = -1j*dD_dB
+    derivatives[2, 2] = dS_dB
+    derivatives[4, 0] = -wp_unit/denominator
+    derivatives[4, 1] = -1j*wp_unit*gyro/denominator
+    derivatives[4, 2] = -wp_unit/denominator
+    derivatives[4, 5] = -wp_unit
+    return _tensor(entries), _tensor_derivatives(derivatives)
 
 
 @njit
@@ -162,22 +214,25 @@ def _adjugate(M):
 
 @njit
 def _local_matrix(omega, npara, nperp, B, temps, denses, masses, charges,
-                  Te, ne, nhrms):
+                  Te, ne, nhrms, dielectric_model="hot"):
     """
     Return M and derivatives in order npara,nperp,|B|,Te,ne,Ti0,ni0,... .
     """
+    if dielectric_model not in DIELECTRIC_MODELS:
+        raise ValueError('dielectric_model must be "hot", "hot_xx_yy", or "hot_xx_yy_xz"')
+
     count = len(temps)
     derivatives = np.zeros((5 + 2 * count, 3, 3), dtype=np.complex128)
     freq = omega / (2.0 * np.pi)
     M, ds = _species(npara, nperp, B, Te, ne, wce(B, freq),
-                     vte(Te / 1000.0), wpesq(1.0, freq), nhrms)
+                     vte(Te / 1000.0), wpesq(1.0, freq), nhrms, dielectric_model)
     M += np.eye(3)
     derivatives[:5] = ds
     for s in range(count):
         A = masses[s] / Da
         chi, ds = _species(npara, nperp, B, temps[s], denses[s],
                            wci(B, freq, A, charges[s]), vti(temps[s] / 1000.0, A),
-                           wpisq(1.0, A, charges[s], freq), nhrms)
+                           wpisq(1.0, A, charges[s], freq), nhrms, dielectric_model)
         M += chi
         derivatives[:3] += ds[:3]
         derivatives[5 + 2*s] = ds[3]
@@ -195,7 +250,8 @@ def _local_matrix(omega, npara, nperp, B, temps, denses, masses, charges,
 
 @njit
 def _dispersion_core(omega, k, Bvec, temps, denses, masses, charges, Te, ne, nhrms,
-                grad_B, grad_Te, grad_ne, grad_temps, grad_denses):
+                grad_B, grad_Te, grad_ne, grad_temps, grad_denses,
+                dielectric_model="hot"):
     """
     Evaluate the determinant, cofactor contractions, and Cartesian chain rule.
     """
@@ -210,7 +266,7 @@ def _dispersion_core(omega, k, Bvec, temps, denses, masses, charges, Te, ne, nhr
         raise ValueError('Parallel and perpendicular wave numbers must be nonzero')
     scale = c / omega
     M, dM = _local_matrix(omega, q * scale, p * scale, B, temps, denses,
-                          masses, charges, Te, ne, nhrms)
+                          masses, charges, Te, ne, nhrms, dielectric_model)
     adj = _adjugate(M)
     # Laplace expansion of the determinant, with no inverse or LU required.
     H = (M[0, 0]*adj[0, 0] + M[0, 1]*adj[1, 0] + M[0, 2]*adj[2, 0]).real
@@ -232,18 +288,20 @@ def _dispersion_core(omega, k, Bvec, temps, denses, masses, charges, Te, ne, nhr
 
 @njit
 def _dispersion(omega, k, Bvec, temps, denses, masses, charges, Te, ne, nhrms,
-                grad_B, grad_Te, grad_ne, grad_temps, grad_denses):
+                grad_B, grad_Te, grad_ne, grad_temps, grad_denses,
+                dielectric_model="hot"):
     """
     Return the determinant Hamiltonian and its Cartesian derivatives.
     """
     H, dx, dk, adj, npara, nperp = _dispersion_core(
         omega, k, Bvec, temps, denses, masses, charges, Te, ne, nhrms,
-        grad_B, grad_Te, grad_ne, grad_temps, grad_denses)
+        grad_B, grad_Te, grad_ne, grad_temps, grad_denses, dielectric_model)
     return H, dx, dk
 
 
 @njit
-def dispersion_residual(omega, k, plasma, gradients, masses, charges, nhrms):
+def dispersion_residual(omega, k, plasma, gradients, masses, charges, nhrms,
+                        dielectric_model="hot"):
     """
     Return H and the first-order distance to H=0 in wave-number space.
 
@@ -255,7 +313,7 @@ def dispersion_residual(omega, k, plasma, gradients, masses, charges, nhrms):
     grad_B, grad_Te, grad_ne, grad_temps, grad_denses = gradients
     H, _, dH_dk = _dispersion(
         omega, k, B, temps, denses, masses, charges, Te, ne, nhrms,
-        grad_B, grad_Te, grad_ne, grad_temps, grad_denses)
+        grad_B, grad_Te, grad_ne, grad_temps, grad_denses, dielectric_model)
     norm = np.linalg.norm(dH_dk)
     if not np.isfinite(H) or not np.isfinite(norm) or norm <= np.finfo(np.float64).tiny:
         return H, np.inf
@@ -263,20 +321,22 @@ def dispersion_residual(omega, k, plasma, gradients, masses, charges, nhrms):
 
 
 @njit
-def ray_rates(omega, k, plasma, gradients, masses, charges, nhrms, orientation):
+def ray_rates(omega, k, plasma, gradients, masses, charges, nhrms, orientation,
+              dielectric_model="hot"):
     """
     Return H, dx/ds, dk/ds, and power optical depth per metre.
 
     plasma and gradients follow the compiled background tuple contract.
     orientation is -sign(dH/domega) on the initialized regular branch.
-    Absorption uses the weak-damping adjugate contraction with the full
-    collisionless LKplasma dielectric, using the exp(-i*omega*t) convention.
+    Absorption uses the weak-damping adjugate contraction with the selected
+    collisionless dielectric, using the exp(-i*omega*t) convention. Mixed
+    modes retain the same selected hot components in the anti-Hermitian part.
     """
     B, Te, ne, temps, denses = plasma
     grad_B, grad_Te, grad_ne, grad_temps, grad_denses = gradients
     H, dx, dk, adj, npara, nperp = _dispersion_core(
         omega, k, B, temps, denses, masses, charges, Te, ne, nhrms,
-        grad_B, grad_Te, grad_ne, grad_temps, grad_denses)
+        grad_B, grad_Te, grad_ne, grad_temps, grad_denses, dielectric_model)
     norm = np.linalg.norm(dk)
     if not np.isfinite(norm) or norm == 0:
         raise ValueError('The ray tangent is undefined')
@@ -286,6 +346,10 @@ def ray_rates(omega, k, plasma, gradients, masses, charges, nhrms, orientation):
         nhrms, np.ones((count+1, 8), dtype=np.int32), np.int32(1),
         np.zeros(count+1))
     anti = (epsilon-epsilon.conj().T)/(2j)
+    if dielectric_model != "hot":
+        # The replaced collisionless cold components have no anti-Hermitian part.
+        anti = _select_mixed_dielectric(
+            anti, np.zeros((3, 3), dtype=np.complex128), dielectric_model)
     absorption = np.trace(adj @ anti).real
     alpha = -2*orientation*absorption/norm
     tangent = orientation*dk/norm
@@ -308,7 +372,7 @@ def _array(value, shape, name):
     return result
 
 
-def dispersion(omega, k, plasma, plasma_gradients):
+def dispersion(omega, k, plasma, plasma_gradients, dielectric_model="hot"):
     """
     Return H, dH_dx, dH_dk for a local Cartesian, fixed-frequency plasma.
 
@@ -322,13 +386,20 @@ def dispersion(omega, k, plasma, plasma_gradients):
     (N,3). The trailing axis is Cartesian position: B[i,j] means dB_i/dx_j.
     Masses, charges, and harmonic count are constant. Supply explicit zeros
     for uniform quantities. Exactly parallel/perpendicular propagation and
-    zero magnetic field are unsupported. All dielectric terms are included,
-    with zero added collisions and Hermitian projection.
+    zero magnetic field are unsupported. Evaluation uses zero added
+    collisions and Hermitian projection.
+    dielectric_model="hot" uses the full LKplasma tensor; "hot_xx_yy" keeps
+    its local xx/yy and uses collisionless cold values for other entries.
+    "hot_xx_yy_xz" additionally retains the hot xz/zx pair.
+    Local z follows B and local x follows k_perp. The selected tensor and
+    all analytic derivatives use the same model.
 
     The numerical kernel uses analytic derivatives and Numba nopython mode.
     The returned float and two real (3,) arrays use the unscaled determinant
     Hamiltonian; the associated ray parameter is not physical time.
     """
+    if dielectric_model not in DIELECTRIC_MODELS:
+        raise ValueError('dielectric_model must be "hot", "hot_xx_yy", or "hot_xx_yy_xz"')
     if not np.isscalar(omega) or np.iscomplexobj(omega) or not np.isfinite(omega) or omega <= 0:
         raise ValueError('omega must be a finite positive scalar')
     temps = np.asarray(plasma['temps'])
@@ -363,4 +434,5 @@ def dispersion(omega, k, plasma, plasma_gradients):
                        _array(plasma['B'], (3,), 'B'), vectors['temps'],
                        vectors['denses'], vectors['masses'], charges, scalars['Te'],
                        scalars['ne'], int(nhrms), gradients['B'], gradients['Te'],
-                       gradients['ne'], gradients['temps'], gradients['denses'])
+                       gradients['ne'], gradients['temps'], gradients['denses'],
+                       dielectric_model)
