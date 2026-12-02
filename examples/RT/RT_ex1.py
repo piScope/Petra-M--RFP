@@ -1,3 +1,6 @@
+#
+# EBW trajectory in slab geometry
+# 
 import numpy as np
 
 from examples.RT.ray import RayRK45
@@ -31,9 +34,16 @@ conds = {"yz": (ky, kz),
          "dir": lambda vg: vg[0] < 0}
 
 plasma = SlabPlasma(x, B, te, ne, ti, ni, [massu['D']*Da], [1.0], 10)
-ray = RayRK45(5)
-ray.initialize_ray((0.99, 0, 0.), omega, plasma, conds)
-ray.run(0.005)
+ray = RayRK45(1000)
 
-n = self.index + 1
-fraction = self.k_error[:n] / np.linalg.norm(self.loc[:n, 3:6], axis=1)
+ray.initialize_ray((0.99, 0, 0.), omega, plasma, conds, )
+                    #dielectric_model="hot_xx_yy_xz")
+ray.run(0.001, method="DOP853")
+
+from ifigure.interactive import figure
+v = figure()
+v.nsec(3)
+v.isec(0);v.plot(ray.loc[:,0], ray.loc[:,2])
+v.isec(1);v.plot(ray.loc[:,0], ray.pow)
+v.isec(2);v.plot(ray.loc[:,0], ray.k_errors)
+

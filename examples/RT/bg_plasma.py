@@ -319,6 +319,82 @@ class AxissymetricPlasma(BackgroundPlasma):
         return plasma, dict(B=grad_B, Te=grad_Te, ne=grad_ne,
                             temps=grad_temps, denses=grad_denses)
 
+    def is_xvalid(self, x):
+        # Omit the first and last gird segment from the valid range.
+        point = _position(x)
+        radius = np.hypot(point[0], point[1])
+        return (self.r[1] <= radius <= self.r[-2] and
+                self.z[1] <= point[2] <= self.z[-2])
+
+    def get_evaluator(self):
+        """
+        Return a Numba evaluator queried with Cartesian positions.
+
+        Values: (B, Te, ne, temps, denses). Gradients:
+        (grad_B, grad_Te, grad_ne, grad_temps, grad_denses), with the
+        trailing axis denoting Cartesian derivatives. Magnetic gradients
+        include rotation of the cylindrical basis. Constant masses, charges,
+        and harmonic count are not returned.
+
+        Queries must have R>0 and satisfy r[1] <= R <= r[-2] and
+        z[1] <= position[2] <= z[-2], as in is_xvalid.
+        """
+        fields = ([self.B[..., j] for j in range(3)] + [self.Te, self.ne]
+                  + list(self.temps) + list(self.denses))
+        # Public samples use (Nr,Nz); interp2d_cubics expects p[z,r].
+        fits = tuple(interp2d_cubics(self.r, self.z, field.T) for field in fields)
+        indices = tuple(range(len(fits)))
+        count = self.get_ion_counts()
+        r_lower, r_upper = self.r[1], self.r[-2]
+        z_lower, z_upper = self.z[1], self.z[-2]
+
+        @njit
+        def evaluate_fields(radius, height):
+            values = np.empty(len(fits))
+            derivatives = np.empty((len(fits), 2))
+            for j in literal_unroll(indices):
+                values[j] = fits[j][0](radius, height)
+                derivatives[j, 0] = fits[j][1](radius, height)
+                derivatives[j, 1] = fits[j][2](radius, height)
+            return values, derivatives
+
+        @njit
+        def evaluate(position):
+            if position.ndim != 1 or len(position) != 3:
+                raise ValueError('position must have shape (3,)')
+            if not np.all(np.isfinite(position)):
+                raise ValueError('position must be finite')
+            radius = np.hypot(position[0], position[1])
+            height = position[2]
+            if radius == 0:
+                raise ValueError('The cylindrical axis R=0 is unsupported')
+            if not (r_lower <= radius <= r_upper and z_lower <= height <= z_upper):
+                raise ValueError('Position is outside the valid axisymmetric R-Z range')
+            values, derivatives = evaluate_fields(radius, height)
+            cosine, sine = position[0]/radius, position[1]/radius
+            rotation = np.array([[cosine, -sine, 0.],
+                                 [sine, cosine, 0.], [0., 0., 1.]])
+            gradients = np.empty((len(fits), 3))
+            gradients[:, 0] = derivatives[:, 0]*cosine
+            gradients[:, 1] = derivatives[:, 0]*sine
+            gradients[:, 2] = derivatives[:, 1]
+            B = rotation @ values[:3]
+            dphi_B = np.array([-B[1], B[0], 0.])
+            grad_B = (rotation @ gradients[:3]
+                      + np.outer(dphi_B, np.array([-sine/radius, cosine/radius, 0.])))
+            Te, ne = values[3], values[4]
+            temps, denses = values[5:5+count], values[5+count:]
+            if Te <= 0 or np.any(temps <= 0):
+                raise ValueError('Electron and ion temperatures must be positive')
+            if ne < 0 or np.any(denses < 0):
+                raise ValueError('Electron and ion densities must be nonnegative')
+            plasma = (B, Te, ne, temps, denses)
+            result_gradients = (grad_B, gradients[3], gradients[4],
+                                gradients[5:5+count], gradients[5+count:])
+            return plasma, result_gradients
+
+        return evaluate
+
 
 class GeneralBackgroundPlasma(BackgroundPlasma):
     """
