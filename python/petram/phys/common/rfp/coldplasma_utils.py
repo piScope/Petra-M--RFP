@@ -166,7 +166,7 @@ default_stix_modelvalue = panelvalue2value([default_stix_option]*2 + [1])
 def build_coefficients(ind_vars, omega, B, dens_e, t_e, dens_i, masses, charges, col_model, cnorm,
                        g_ns, l_ns, sdim=3, terms=default_stix_option):
 
-    from petram.phys.common.coldplasma import (epsilonr_pl_cold_g,
+    from petram.phys.common.rfp.coldplasma import (epsilonr_pl_cold_g,
                                                epsilonr_pl_cold_generic,)
 
     Da = 1.66053906660e-27      # atomic mass unit (u or Dalton) (kg)
@@ -299,20 +299,20 @@ def build_variables(solvar, ss, ind_vars, omega, B, dens_e, t_e, dens_i, masses,
               'sterms': terms[1], 'use_eye3': np.int32(terms[0])}
 
     def epsilonr(*_ptx, B=None, dens_e=None, t_e=None, dens_i=None):
-        from petram.phys.common.coldplasma import epsilonr_pl_cold_generic
+        from petram.phys.common.rfp.coldplasma import epsilonr_pl_cold_generic
 
         out = -epsilon0 * omega * omega*epsilonr_pl_cold_generic(
             omega, B, dens_i, masses, charges, t_e, dens_e, sterms, use_eye3,  col_model)
         return out
 
     def sdp(*_ptx, B=None, dens_e=None, t_e=None, dens_i=None):
-        from petram.phys.common.coldplasma import epsilonr_pl_cold_g
+        from petram.phys.common.rfp.coldplasma import epsilonr_pl_cold_g
         out = epsilonr_pl_cold_g(
             omega, B, dens_i, masses, charges, t_e, dens_e, sterms, 1, col_model)
         return out
 
     def epsilonrac(*_ptx, B=None, dens_e=None, t_e=None, dens_i=None):
-        from petram.phys.common.coldplasma import epsilonr_pl_cold_generic
+        from petram.phys.common.rfp.coldplasma import epsilonr_pl_cold_generic
         out = -epsilon0 * omega * omega*epsilonr_pl_cold_generic(
             omega, B, dens_i, masses, charges, t_e, dens_e, sterms, use_eye3, col_model)
         return (out - out.transpose().conj())/2.0
@@ -328,7 +328,7 @@ def build_variables(solvar, ss, ind_vars, omega, B, dens_e, t_e, dens_i, masses,
         return - 1j*omega * np.zeros((3, 3), dtype=np.complex128)
 
     def nucols(*_ptx, B=None, dens_e=None, t_e=None, dens_i=None):
-        from petram.phys.common.coldplasma import f_collisions
+        from petram.phys.common.rfp.coldplasma import f_collisions
         if col_model == 4:
             nucols = t_e
         elif col_model == 3:
@@ -346,7 +346,7 @@ def build_variables(solvar, ss, ind_vars, omega, B, dens_e, t_e, dens_i, masses,
         return nucols
 
     def fce(*_ptx, B=None, dens_e=None, t_e=None, dens_i=None):
-        from petram.phys.common.rf_plasma_wc_wp import wce
+        from petram.phys.common.rfp.formulae_numba import wce
 
         freq = omega/2/pi
         b_norm = sqrt(B[0]**2+B[1]**2+B[2]**2)
@@ -355,7 +355,7 @@ def build_variables(solvar, ss, ind_vars, omega, B, dens_e, t_e, dens_i, masses,
 
     def fci(*_ptx, B=None, dens_e=None, t_e=None, dens_i=None):
         from petram.phys.phys_const import Da
-        from petram.phys.common.rf_plasma_wc_wp import wci
+        from petram.phys.common.rfp.formulae_numba import wci
 
         freq = omega/2/pi
         fci = np.zeros(len(masses))
@@ -371,7 +371,7 @@ def build_variables(solvar, ss, ind_vars, omega, B, dens_e, t_e, dens_i, masses,
         return fci
 
     def fpe(*_ptx, B=None, dens_e=None, t_e=None, dens_i=None):
-        from petram.phys.common.rf_plasma_wc_wp import wpesq
+        from petram.phys.common.rfp.formulae_numba import wpesq
 
         freq = omega/2/pi
         fpe = sqrt(wpesq(dens_e, freq)*omega**2)/2/pi
@@ -379,7 +379,7 @@ def build_variables(solvar, ss, ind_vars, omega, B, dens_e, t_e, dens_i, masses,
 
     def fpi(*_ptx, B=None, dens_e=None, t_e=None, dens_i=None):
         from petram.phys.phys_const import Da
-        from petram.phys.common.rf_plasma_wc_wp import wpisq
+        from petram.phys.common.rfp.formulae_numba import wpisq
 
         freq = omega/2/pi
         fpi = np.zeros(len(masses))

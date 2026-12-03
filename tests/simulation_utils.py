@@ -35,7 +35,7 @@ def run_model(case, backend, work):
     log_path = work / 'run.log'
     command = [sys.executable, os.path.relpath(model, work)]
     facade = 'coldplasma' if case == 'coldplasma_1d' else 'lkplasma'
-    preflight = (f'from petram.phys.common import {facade} as api; '
+    preflight = (f'from petram.phys.common.rfp import {facade} as api; '
                  f'assert api.BACKEND == {backend!r}; '
                  'print("Verified backend:", api.BACKEND, "module:", api.__file__)')
     with log_path.open('w') as log:
