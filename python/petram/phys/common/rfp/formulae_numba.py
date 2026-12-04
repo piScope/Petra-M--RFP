@@ -2,7 +2,7 @@
 Shared Numba formulas for plasma waves.
 
 Frequencies are in Hz, magnetic fields in tesla, densities in m^-3,
-and temperatures in keV. Ion mass A is in proton-mass units; Z is
+and temperatures in keV. Ion mass A is in atomic mass units (Da); Z is
 the charge state. Thermal velocities are normalized by c; cyclotron
 frequencies and squared plasma frequencies are normalized by omega
 and omega squared, respectively.
@@ -15,12 +15,12 @@ from petram.phys.phys_const import c_cgs as clight
 
 from petram.phys.phys_const import (q0_cgs,
                                    mass_electron,
-                                   mass_proton)
+                                   Da)
 
 gausspertesla = 1.E4
 meter3_per_cm3 = 1.0E-6
 me_gram = mass_electron * 1000.
-mp_gram = mass_proton * 1000.
+da_gram = Da * 1000.
 ergperkev = q_base * 1e10
 
 
@@ -40,7 +40,7 @@ def wpisq(ni, A, Z, freq):
     # wpi**2 normalized by omega**2
 
     return 4.0 * pi * ni * meter3_per_cm3 * \
-        (q0_cgs * Z)**2 / (A * mp_gram) / om(freq)**2
+        (q0_cgs * Z)**2 / (A * da_gram) / om(freq)**2
 
 
 @njit("float64(float64, float64)")
@@ -54,7 +54,7 @@ def wce(Bmagn, freq):
 def wci(Bmagn, freq, A, Z):
     # wci normalized by omega
 
-    return (q0_cgs * Z * Bmagn * gausspertesla) / (A * mp_gram * clight) / om(freq)
+    return (q0_cgs * Z * Bmagn * gausspertesla) / (A * da_gram * clight) / om(freq)
 
 
 @njit("float64(float64)")
@@ -66,7 +66,7 @@ def vte(te_kev):
 @njit("float64(float64, float64)")
 def vti(ti_kev, A):
     tii = ergperkev * ti_kev
-    return sqrt(2.0 * tii / (A * mp_gram)) / clight
+    return sqrt(2.0 * tii / (A * da_gram)) / clight
 
 
 @njit("float64(float64, float64, float64, float64, float64, float64)")

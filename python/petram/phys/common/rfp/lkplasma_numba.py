@@ -51,7 +51,7 @@ from petram.phys.phys_const import Da
 from petram.phys.phys_const import q0 as q_base
 from petram.phys.phys_const import epsilon0 as e0
 from petram.phys.phys_const import q0_cgs
-from petram.phys.phys_const import (mass_electron, mass_proton)
+from petram.phys.phys_const import mass_electron
 from petram.phys.phys_const import c_cgs as clight
 from numpy import pi, sqrt
 from petram.phys.common.rfp.numba_zfunc_dawsn import zfunc
@@ -79,7 +79,6 @@ numba_logger.setLevel(logging.WARNING)
 gausspertesla = 1.E4
 meter3_per_cm3 = 1.0E-6
 me_gram = mass_electron * 1000.
-mp_gram = mass_proton * 1000.
 ergperkev = q_base * 1e10
 qe = -q_base
 
@@ -326,6 +325,7 @@ def _epsilonr_pl_hot_std(w, B, temps, denses, masses, charges, Te, ne, npara, np
 
     for Ti, dens, mass, charge, nuc in zip(temps, denses, masses, charges, nucol[1:]):
         ti_kev = Ti/1000.
+        # chi_ions/formulae use atomic mass units; the public API takes kg.
         A = mass/Da
         Z = charge
         if dens <= 0.:
