@@ -1,7 +1,7 @@
 '''
    cold plasma.
 '''
-from petram.phys.common.rf_dispersion_coldplasma import (stix_options,
+from petram.phys.common.rfp.coldplasma_utils import (stix_options,
                                                          default_stix_option,
                                                          default_stix_modelvalue,
                                                          col_model_options,
@@ -66,7 +66,7 @@ class EM1D_ColdPlasma(EM1D_Vac):
         return v
 
     def config_terms(self, evt):
-        from petram.phys.common.rf_stix_terms_panel import ask_rf_stix_terms
+        from petram.phys.common.rfp.coldplasma_terms_panel import ask_rf_stix_terms
 
         self.vt.preprocess_params(self)
         _B, _dens_e, _t_e, _dens_i, _masses, charges, _ky, _kz = self.vt.make_value_or_expression(
@@ -78,7 +78,7 @@ class EM1D_ColdPlasma(EM1D_Vac):
         self.stix_terms = value
 
     def stix_terms_str(self):
-        from petram.phys.common.rf_dispersion_coldplasma import value2modelstr
+        from petram.phys.common.rfp.coldplasma_utils import value2modelstr
         return value2modelstr(self.stix_terms)
 
     def panel1_param(self):
@@ -118,7 +118,7 @@ class EM1D_ColdPlasma(EM1D_Vac):
         ind_vars = self.get_root_phys().ind_vars
         col_model = self.col_model
 
-        from petram.phys.common.rf_dispersion_coldplasma import build_coefficients
+        from petram.phys.common.rfp.coldplasma_utils import build_coefficients
 
         coeff1, coeff2, coeff3 = build_coefficients(ind_vars, omega, B, dens_e, t_e,
                                                     dens_i, masses, charges, col_model, cnorm,
@@ -237,7 +237,7 @@ class EM1D_ColdPlasma(EM1D_Vac):
                      domains=self._sel_index,
                      gdomain=self._global_ns)
 
-        from petram.phys.common.rf_dispersion_coldplasma import build_variables
+        from petram.phys.common.rfp.coldplasma_utils import build_variables
 
         ss = self.parent.parent.name()+'_'+self.name()  # phys module name + name
         ret  = build_variables(v, ss, ind_vars, omega, B, dens_e, t_e,
@@ -245,7 +245,7 @@ class EM1D_ColdPlasma(EM1D_Vac):
                                self._global_ns, self._local_ns,
                                terms=self.stix_terms,)
 
-        from petram.phys.common.rf_dispersion_coldplasma import add_domain_variables_common
+        from petram.phys.common.rfp.coldplasma_utils import add_domain_variables_common
         add_domain_variables_common(self, ret, v, suffix, ind_vars)
 
         var = ['x', 'y', 'z']

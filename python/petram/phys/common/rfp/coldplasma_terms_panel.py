@@ -2,7 +2,7 @@ import os
 import wx
 from ifigure.utils.edit_list import EditListPanel, EDITLIST_CHANGED
 
-from petram.phys.common.rf_dispersion_coldplasma import (stix_options,
+from petram.phys.common.rfp.coldplasma_utils import (stix_options,
                                                          default_stix_option,
                                                          value2panelvalue,
                                                          panelvalue2value)
@@ -12,7 +12,7 @@ mu_txt = "\u03BC"
 
 
 def elp_setting(num_ions):
-    from petram.phys.common.rf_dispersion_coldplasma import stix_options
+    from petram.phys.common.rfp.coldplasma_utils import stix_options
 
     names = ["electrons"]
     for i in range(num_ions):

@@ -30,7 +30,7 @@
 
     nucol = array([0, 0, 0])  # additional collision frequecy to add anti-hermitian part
 
-    from petram.phys.common.rf_dispersion_lkplasma_numba import epsilonr_pl_hot_std
+    from petram.phys.common.rfp.lkplasma_numba import epsilonr_pl_hot_std
 
     eps = epsilonr_pl_hot_std(w, B, temps, denses, masses, charges,
                               Te ,ne, npara, nperp, nhrms,
@@ -39,7 +39,9 @@
 
 '''
 import logging
-from petram.phys.common.rf_plasma_wc_wp import om, wpesq, wpisq, wce, wci
+from petram.phys.common.rfp.formulae_numba import (
+    om, wpesq, wpisq, wce, wci, vte, vti, lam_i, lam_e,
+)
 import numpy as np
 from numpy import (pi, sin, cos, exp, sqrt, log, arctan2, cross, abs,
                    max, array, linspace, conj, transpose,
@@ -49,11 +51,12 @@ from petram.phys.phys_const import Da
 from petram.phys.phys_const import q0 as q_base
 from petram.phys.phys_const import epsilon0 as e0
 from petram.phys.phys_const import q0_cgs
-from petram.phys.phys_const import (mass_electron, mass_proton)
+from petram.phys.phys_const import mass_electron
 from petram.phys.phys_const import c_cgs as clight
 from numpy import pi, sqrt
-from petram.phys.common.numba_zfunc_dawsn import zfunc
-from petram.phys.common.rf_dispersion_lkplasma_helper import (
+
+from petram.phys.common.rfp.numba_zfunc_dawsn import zfunc
+from petram.phys.common.rfp.lkplasma_helper import (
     eval_kpe_em1d, eval_kpe_em2d, eval_kpe_em2da, eval_kpe_std,
     eval_npara_nperp,
 )
@@ -77,35 +80,8 @@ numba_logger.setLevel(logging.WARNING)
 gausspertesla = 1.E4
 meter3_per_cm3 = 1.0E-6
 me_gram = mass_electron * 1000.
-mp_gram = mass_proton * 1000.
 ergperkev = q_base * 1e10
 qe = -q_base
-
-
-@njit("float64(float64)")
-def vte(te_kev):
-    tee = ergperkev * te_kev
-    return sqrt(2.0 * tee / me_gram) / clight
-
-
-@njit("float64(float64, float64)")
-def vti(ti_kev, A):
-    tii = ergperkev * ti_kev
-    return sqrt(2.0 * tii / (A * mp_gram)) / clight
-
-
-@njit("float64(float64, float64, float64, float64, float64, float64)")
-def lam_i(nperp, ti_kev, Bmagn, freq, A, Z):
-    """Lambda for ions in Stix notation (Eq. (10-55) Stix's book, p. 258 ).
-    """
-    return nperp**2 * vti(ti_kev, A)**2 / (2.0 * wci(Bmagn, freq, A, Z)**2)
-
-
-@njit("float64(float64, float64, float64, float64)")
-def lam_e(nperp, te_kev, Bmagn, freq):
-    """Lambda for electrons in Stix notation (Eq. (10-55) Stix's book, p. 258 ).
-    """
-    return nperp**2 * vte(te_kev)**2 / (2.0 * wce(Bmagn, freq)**2)
 
 
 @njit(void(complex128[:, :], int64, int64))
@@ -350,6 +326,7 @@ def _epsilonr_pl_hot_std(w, B, temps, denses, masses, charges, Te, ne, npara, np
 
     for Ti, dens, mass, charge, nuc in zip(temps, denses, masses, charges, nucol[1:]):
         ti_kev = Ti/1000.
+        # chi_ions/formulae use atomic mass units; the public API takes kg.
         A = mass/Da
         Z = charge
         if dens <= 0.:

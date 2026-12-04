@@ -212,7 +212,7 @@ def _epsilonr_pl_cold_g(w, B, denses, masses, charges, Te, ne, terms,
                        use_eye3, col_model):
     '''
     generalized Stix tensor
-    terms defined in rf_dispersion_coldplasma
+    terms defined in coldplasma_utils
        stix_options = ("SDP", "SD", "SP", "DP", "P", "w/o xx", "None")
     '''
     b_norm = sqrt(B[0]**2+B[1]**2+B[2]**2)

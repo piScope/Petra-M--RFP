@@ -1,13 +1,13 @@
 '''
   locak-K plasma
 '''
-from petram.phys.common.rf_dispersion_lkplasma import (vtable_data0,
+from petram.phys.common.rfp.lkplasma_utils import (vtable_data0,
                                                        default_kpe_option,
                                                        kpe_options,
                                                        term_options,
                                                        default_term_option)
 
-from petram.phys.common.rf_dispersion_coldplasma import (col_model_options,
+from petram.phys.common.rfp.coldplasma_utils import (col_model_options,
                                                          default_col_model,)
 
 from petram.phys.em2d.em2d_base import EM2D_Bdry, EM2D_Domain, EM2D_Domain_helper
@@ -82,7 +82,7 @@ class EM2D_LocalK(EM2D_Domain, EM2D_Domain_helper):
         return v
 
     def config_terms(self, evt):
-        from petram.phys.common.rf_lk_term_panel import ask_rf_lk_terms
+        from petram.phys.common.rfp.lkplasma_terms_panel import ask_rf_lk_terms
 
         self.vt.preprocess_params(self)
         ret = self.vt.make_value_or_expression(self)
@@ -132,12 +132,12 @@ class EM2D_LocalK(EM2D_Domain, EM2D_Domain_helper):
         kpe_mode = self.kpe_mode
         kpe_alg = self.kpe_alg
 
-        from petram.phys.common.rf_dispersion_lkplasma import value2flags
+        from petram.phys.common.rfp.lkplasma_utils import value2flags
 
         num_ions = len(charges)
         terms = value2flags(num_ions, self.lk_terms)
 
-        from petram.phys.common.rf_dispersion_lkplasma import build_coefficients
+        from petram.phys.common.rfp.lkplasma_utils import build_coefficients
         coeff1, coeff2, coeff3 = build_coefficients(ind_vars, omega, B, t_c, dens_e, t_e,
                                                             dens_i, t_i, masses, charges, kpakpe, kpevec,
                                                             kpe_mode, self.col_model, cnorm,
@@ -229,12 +229,12 @@ class EM2D_LocalK(EM2D_Domain, EM2D_Domain_helper):
                      domains=self._sel_index,
                      gdomain=self._global_ns)
 
-        from petram.phys.common.rf_dispersion_lkplasma import value2flags
+        from petram.phys.common.rfp.lkplasma_utils import value2flags
 
         num_ions = len(charges)
         terms = value2flags(num_ions, self.lk_terms)
 
-        from petram.phys.common.rf_dispersion_lkplasma import build_variables
+        from petram.phys.common.rfp.lkplasma_utils import build_variables
 
         ss = self.parent.parent.name()+'_'+self.name()  # phys module name + name
         ret = build_variables(v, ss, ind_vars,
@@ -244,7 +244,7 @@ class EM2D_LocalK(EM2D_Domain, EM2D_Domain_helper):
                               self._global_ns, self._local_ns,
                               sdim=2, terms=terms)
 
-        from petram.phys.common.rf_dispersion_lkplasma import add_domain_variables_common
+        from petram.phys.common.rfp.lkplasma_utils import add_domain_variables_common
         add_domain_variables_common(self, ret, v, suffix, ind_vars)
 
         var = ['x', 'y', 'z']

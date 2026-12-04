@@ -2,7 +2,7 @@ import os
 import wx
 from ifigure.utils.edit_list import EditListPanel, EDITLIST_CHANGED
 
-from petram.phys.common.rf_dispersion_lkplasma import (term_options,
+from petram.phys.common.rfp.lkplasma_utils import (term_options,
                                                        default_term_option,
                                                        value2panelvalue,
                                                        panelvalue2value)

@@ -10,7 +10,6 @@
 #define Q0 1.60217662e-19
 #define DA 1.66053906660e-27
 #define ME 9.1093837100818e-31
-#define MP 1.67262192369e-27
 #define CGS_Q 4.80320427e-10
 #define CLIGHT 2.99792458e10
 
@@ -74,19 +73,19 @@ static double wce(double b,double f) {
     return -CGS_Q*b*1e4/(ME*1000.*CLIGHT)/om(f);
 }
 static double wci(double b,double f,double a,double z) {
-    return CGS_Q*z*b*1e4/(a*MP*1000.*CLIGHT)/om(f);
+    return CGS_Q*z*b*1e4/(a*DA*1000.*CLIGHT)/om(f);
 }
 static double wpesq(double ne,double f) {
     return 4.*M_PI*ne*1e-6*CGS_Q*CGS_Q/(ME*1000.)/(om(f)*om(f));
 }
 static double wpisq(double ni,double a,double z,double f) {
-    return 4.*M_PI*ni*1e-6*(CGS_Q*z)*(CGS_Q*z)/(a*MP*1000.)/(om(f)*om(f));
+    return 4.*M_PI*ni*1e-6*(CGS_Q*z)*(CGS_Q*z)/(a*DA*1000.)/(om(f)*om(f));
 }
 static double vte(double t) {
     return sqrt(2.*Q0*1e10*t/(ME*1000.))/CLIGHT;
 }
 static double vti(double t,double a) {
-    return sqrt(2.*Q0*1e10*t/(a*MP*1000.))/CLIGHT;
+    return sqrt(2.*Q0*1e10*t/(a*DA*1000.))/CLIGHT;
 }
 static void chi_el(double np,double nz,double ne,double te,double b,double f,int h,double complex *q) {
     double wc=wce(b,f),lam=np*np*vte(te)*vte(te)/(2*wc*wc), im=ive(h,lam)-(ive(h-1,lam)+ive(h+1,lam))/2., nin=(ive(h-1,lam)-ive(h+1,lam))/2., vt=vte(te), ze=(1.-h*wc)/(nz*vt);
@@ -170,6 +169,7 @@ int petram_hot_std_v1(double w,const double*b,const double*temps,const double*de
         for(int j=0;j<6;j++)q[j]=0.;
         for(int h=-nh;h<=nh;h++) {
             double complex t[6];
+            /* chi_i takes atomic mass units (Da); the public API takes kg. */
             chi_i(nperp,npara,dens[k],masses[k]/DA,z[k],temps[k]/1000.,bn,f,h,t);
             for(int j=0;j<6;j++)q[j]+=t[j];
         }
