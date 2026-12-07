@@ -191,18 +191,18 @@ def make_functions(terms, cnorm):
         out = -epsilon0 * omega * omega * eps
         out = rotate_dielectric(B, kpe, out)
 
-        return out/cnorm
+        return out*cnorm
 
 
     if terms[2]:
         def mur(_ptx):
-            return mu0*np.eye(3, dtype=np.complex128)*cnorm
+            return mu0*np.eye(3, dtype=np.complex128)/cnorm
     else:
         def mur(_ptx):
-            return mu0*np.eye(3, dtype=np.complex128)*1e6*cnorm
+            return mu0*np.eye(3, dtype=np.complex128)*1e6/cnorm
 
     def sigma(_ptx):
-        return - 1j*omega * np.zeros((3, 3), dtype=np.complex128)/cnorm
+        return - 1j*omega * np.zeros((3, 3), dtype=np.complex128)*cnorm
 
     return epsilon, mur, sigma
 
