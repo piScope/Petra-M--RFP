@@ -29,4 +29,4 @@ jobs:
           rm -rf dist/*
           python3 -m build --sdist --outdir dist/ .
           ls -l
-          python3 -m twine upload --password ${{ secrets.PYPI_UPLOAD }} --username __token__ --verbose dist/*
+          python3 -m twine upload --password ${{ secrets.PYPI_UPLOAD }} --username __token__ --verbose dist/*.tar.gz
